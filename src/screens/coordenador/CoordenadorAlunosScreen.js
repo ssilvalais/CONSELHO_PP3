@@ -1,6 +1,8 @@
 import React, { useState, useCallback } from 'react';
-import {View,Text,FlatList,TouchableOpacity,StyleSheet,Modal,TextInput,ScrollView,Alert,
-  ActivityIndicator,KeyboardAvoidingView,Platform,} from 'react-native';
+import {
+  View, Text, FlatList, TouchableOpacity, StyleSheet, Modal, TextInput, ScrollView, Alert,
+  ActivityIndicator, KeyboardAvoidingView, Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -233,7 +235,7 @@ export default function CoordenadorAlunosScreen() {
     try {
       let resposta;
 
-  
+
       // CADASTRO
       if (!modoEdicao) {
         resposta = await fetch(
@@ -380,9 +382,9 @@ export default function CoordenadorAlunosScreen() {
   function renderAluno({ item }) {
     const turmaDoAluno = item.turma_ano
       ? {
-          ano: item.turma_ano,
-          letra: item.turma_letra,
-        }
+        ano: item.turma_ano,
+        letra: item.turma_letra,
+      }
       : null;
 
     return (
@@ -463,54 +465,50 @@ export default function CoordenadorAlunosScreen() {
 
       {/*FILTRO POR TURMA*/}
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filtroLinha}
-      >
-        <TouchableOpacity
-          style={[
-            styles.chip,
-            turmaFiltroId === null &&
-              styles.chipAtivo,
-          ]}
-          onPress={() => setTurmaFiltroId(null)}
+      <View style={styles.filtroContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filtroConteudo}
         >
-          <Text
-            style={[
-              styles.chipTexto,
-              turmaFiltroId === null &&
-                styles.chipTextoAtivo,
-            ]}
-          >
-            Todas
-          </Text>
-        </TouchableOpacity>
-
-        {turmas.map((turma) => (
           <TouchableOpacity
-            key={turma.id}
             style={[
               styles.chip,
-              turmaFiltroId === turma.id &&
-                styles.chipAtivo,
+              turmaFiltroId === null && styles.chipAtivo,
             ]}
-            onPress={() =>
-              setTurmaFiltroId(turma.id)
-            }
+            onPress={() => setTurmaFiltroId(null)}
           >
             <Text
               style={[
                 styles.chipTexto,
-                turmaFiltroId === turma.id &&
-                  styles.chipTextoAtivo,
+                turmaFiltroId === null && styles.chipTextoAtivo,
               ]}
             >
-              {rotuloTurma(turma)}
+              Todas
             </Text>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
+
+          {turmas.map((turma) => (
+            <TouchableOpacity
+              key={turma.id}
+              style={[
+                styles.chip,
+                turmaFiltroId === turma.id && styles.chipAtivo,
+              ]}
+              onPress={() => setTurmaFiltroId(turma.id)}
+            >
+              <Text
+                style={[
+                  styles.chipTexto,
+                  turmaFiltroId === turma.id && styles.chipTextoAtivo,
+                ]}
+              >
+                {rotuloTurma(turma)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
       {/*LISTA*/}
 
@@ -592,7 +590,7 @@ export default function CoordenadorAlunosScreen() {
                 style={[
                   styles.input,
                   modoEdicao &&
-                    styles.inputDesabilitado,
+                  styles.inputDesabilitado,
                 ]}
                 placeholder="Número de matrícula"
                 placeholderTextColor={
@@ -649,7 +647,7 @@ export default function CoordenadorAlunosScreen() {
                     style={[
                       styles.chip,
                       turmaFormId === turma.id &&
-                        styles.chipAtivo,
+                      styles.chipAtivo,
                     ]}
                     onPress={() =>
                       setTurmaFormId(turma.id)
@@ -659,7 +657,7 @@ export default function CoordenadorAlunosScreen() {
                       style={[
                         styles.chipTexto,
                         turmaFormId === turma.id &&
-                          styles.chipTextoAtivo,
+                        styles.chipTextoAtivo,
                       ]}
                     >
                       {rotuloTurma(turma)}
@@ -792,10 +790,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  filtroLinha: {
-    paddingLeft: spacing.lg,
-    marginBottom: spacing.sm,
-  },
+  filtroContainer: {
+  height: 52,
+  flexGrow: 0,
+  flexShrink: 0,
+  marginBottom: spacing.sm,
+},
+
+filtroConteudo: {
+  paddingHorizontal: spacing.lg,
+  alignItems: 'center',
+},
 
   chip: {
     paddingVertical: 8,
@@ -805,7 +810,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
     marginRight: spacing.sm,
-    marginBottom: spacing.sm,
   },
 
   chipAtivo: {
@@ -826,6 +830,7 @@ const styles = StyleSheet.create({
   chipsForm: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    marginBottom: -spacing.sm,
   },
 
   linhaAluno: {
