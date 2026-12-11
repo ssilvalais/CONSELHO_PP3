@@ -13,6 +13,7 @@ import CoordenadorTabs from './src/navigation/CoordenadorTabs';
 import ProfessorTabs from './src/navigation/ProfessorTabs';
 import AlunoDesempenhoScreen from './src/screens/professor/AlunoDesempenhoScreen';
 import AlunoHomeScreen from "./src/screens/aluno/AlunoHomeScreen";
+import AlunoTabs from "./src/navigation/AlunoTabs";
 
 const Stack = createNativeStackNavigator();
 
@@ -43,7 +44,7 @@ function Navegacao() {
             name="CoordenadorTabs"
             component={CoordenadorTabs}
           />
-                ) : auth.perfil === 'professor' ? (
+        ) : auth.perfil === 'professor' ? (
           <>
             <Stack.Screen
               name="ProfessorTabs"
@@ -57,9 +58,10 @@ function Navegacao() {
         ) : auth.perfil === "aluno" ? (
           <>
             <Stack.Screen
-              name="AlunoHome"
-              component={AlunoHomeScreen}
-            />
+              name="AlunoTabs"
+              component={AlunoTabs}
+             />
+
             <Stack.Screen
               name="AlunoDesempenho"
               component={AlunoDesempenhoScreen}

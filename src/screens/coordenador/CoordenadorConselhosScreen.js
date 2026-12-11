@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert,FlatList,Modal,ScrollView,StyleSheet,Text,TouchableOpacity,View,} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View, } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
@@ -13,14 +13,14 @@ const STATUS = { PENDENTE: 'Pendente', APROVADO: 'Aprovado', REPROVADO: 'Não ap
 const ABAS = [
   { key: 'PENDENTE', label: 'Pendentes' },
   { key: 'DECIDIDOS', label: 'Decididos' },
-  { key: 'FECHAMENTOS', label: 'Fechamentos' },
 ];
 
 export default function CoordenadorConselhosScreen() {
   const { auth } = useAuth();
   const [aba, setAba] = useState('PENDENTE');
+  const [periodoAberto, setPeriodoAberto] = useState(false);
+  const [carregandoPeriodo, setCarregandoPeriodo] = useState(false);
   const [pedidos, setPedidos] = useState([]);
-  const [fechamentos, setFechamentos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [detalhe, setDetalhe] = useState(null);
   const [votos, setVotos] = useState({});
@@ -31,21 +31,14 @@ export default function CoordenadorConselhosScreen() {
     'Content-Type': 'application/json',
   };
 
-  async function carregar() {
+    async function carregar() {
     setCarregando(true);
     try {
-      if (aba === 'FECHAMENTOS') {
-        const r = await fetch(`${API_URL}/coordenadores/fechamentos`, { headers });
-        const dados = await r.json();
-        if (!r.ok) throw new Error(dados.erro || 'Erro ao carregar.');
-        setFechamentos(dados);
-      } else {
-        const status = aba === 'PENDENTE' ? 'PENDENTE' : 'DECIDIDOS';
-        const r = await fetch(`${API_URL}/coordenadores/conselhos?status=${status}`, { headers });
-        const dados = await r.json();
-        if (!r.ok) throw new Error(dados.erro || 'Erro ao carregar.');
-        setPedidos(dados);
-      }
+      const status = aba === 'PENDENTE' ? 'PENDENTE' : 'DECIDIDOS';
+      const r = await fetch(`${API_URL}/coordenadores/conselhos?status=${status}`, { headers });
+      const dados = await r.json();
+      if (!r.ok) throw new Error(dados.erro || 'Erro ao carregar.');
+      setPedidos(dados);
     } catch (e) {
       Alert.alert('Erro', e.message);
     } finally {
@@ -53,9 +46,75 @@ export default function CoordenadorConselhosScreen() {
     }
   }
 
+  async function carregarPeriodoConselho() {
+    setCarregandoPeriodo(true);
+
+    try {
+      const resposta = await fetch(
+        `${API_URL}/coordenadores/periodo-conselho`,
+        { headers },
+      );
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        throw new Error(dados.erro || "Não foi possível consultar o período.");
+      }
+
+      setPeriodoAberto(Number(dados.aberto) === 1 || dados.aberto === true);
+    } catch (erro) {
+      Alert.alert("Erro", erro.message);
+    } finally {
+      setCarregandoPeriodo(false);
+    }
+  }
+
+  async function alternarPeriodoConselho() {
+    const novoEstado = !periodoAberto;
+
+    Alert.alert(
+      novoEstado ? "Abrir período?" : "Encerrar período?",
+      novoEstado
+        ? "Os alunos elegíveis poderão solicitar conselho."
+        : "Os alunos não poderão enviar novos pedidos.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: novoEstado ? "Abrir período" : "Encerrar período",
+          onPress: async () => {
+            try {
+              setCarregandoPeriodo(true);
+
+              const resposta = await fetch(
+                `${API_URL}/coordenadores/periodo-conselho`,
+                {
+                  method: "PUT",
+                  headers,
+                  body: JSON.stringify({ aberto: novoEstado }),
+                },
+              );
+              const dados = await resposta.json();
+
+              if (!resposta.ok) {
+                throw new Error(dados.erro || "Não foi possível alterar o período.");
+              }
+
+              setPeriodoAberto(novoEstado);
+              Alert.alert("Pronto", dados.mensagem);
+            } catch (erro) {
+              Alert.alert("Erro", erro.message);
+            } finally {
+              setCarregandoPeriodo(false);
+            }
+          },
+        },
+      ],
+    );
+  }
+
   useFocusEffect(
     useCallback(() => {
       carregar();
+      carregarPeriodoConselho();
     }, [aba])
   );
 
@@ -107,37 +166,42 @@ export default function CoordenadorConselhosScreen() {
     }
   }
 
-  function confirmarReabrirDisciplina(fechamento) {
-    Alert.alert(
-      'Reabrir disciplina?',
-      `A disciplina ${fechamento.disciplina} da turma ${fechamento.turma} será reaberta.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Reabrir', onPress: () => reabrirFechamento(fechamento.id) },
-      ]
-    );
-  }
-
-  async function reabrirFechamento(id) {
-    try {
-      const r = await fetch(`${API_URL}/coordenadores/fechamentos/${id}`, {
-        method: 'DELETE',
-        headers,
-      });
-      const dados = await r.json();
-      if (!r.ok) throw new Error(dados.erro || 'Erro ao reabrir.');
-      Alert.alert('Pronto', dados.mensagem);
-      carregar();
-    } catch (e) {
-      Alert.alert('Erro', e.message);
-    }
-  }
-
-  const pendente = detalhe?.status === 'PENDENTE';
-
+    const pendente = detalhe?.status === 'PENDENTE';
+    
   return (
     <SafeAreaView style={styles.tela} edges={['top']}>
       <Text style={styles.titulo}>Conselhos de classe</Text>
+
+      <View style={styles.periodoCard}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.periodoTitulo}>Período de solicitações</Text>
+          <Text
+            style={[
+              styles.periodoStatus,
+              periodoAberto ? styles.periodoAberto : styles.periodoEncerrado,
+            ]}
+          >
+            {periodoAberto ? "Aberto" : "Encerrado"}
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          style={[
+            styles.botaoPeriodo,
+            periodoAberto && styles.botaoEncerrarPeriodo,
+          ]}
+          onPress={alternarPeriodoConselho}
+          disabled={carregandoPeriodo}
+        >
+          <Text style={styles.textoBotaoPeriodo}>
+            {carregandoPeriodo
+              ? "Aguarde..."
+              : periodoAberto
+                ? "Encerrar"
+                : "Abrir período"}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       <View style={styles.abas}>
         {ABAS.map((a) => (
@@ -155,37 +219,14 @@ export default function CoordenadorConselhosScreen() {
 
       {carregando ? (
         <ActivityIndicator style={{ marginTop: 30 }} color={colors.primary} />
-      ) : aba === 'FECHAMENTOS' ? (
-        <FlatList
-          data={fechamentos}
-          keyExtractor={(i) => String(i.id)}
-          contentContainerStyle={{ padding: 16, gap: 12 }}
-          ListEmptyComponent={<Text style={styles.vazio}>Nenhuma disciplina fechada.</Text>}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <Text style={styles.nome}>{item.disciplina}</Text>
-              <Text style={styles.sub}>{item.turma}</Text>
-              <Text style={styles.sub}>Professor: {item.professor || '—'}</Text>
-              <Text style={styles.sub}>
-                Fechado em: {new Date(item.fechado_em).toLocaleDateString('pt-BR')}
-              </Text>
-              <TouchableOpacity
-                style={styles.botaoReabrirCard}
-                onPress={() => confirmarReabrirDisciplina(item)}
-              >
-                <Text style={styles.textoReabrirCard}>Reabrir disciplina</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        />
       ) : (
         <FlatList
           data={pedidos}
           keyExtractor={(i) => String(i.id)}
           contentContainerStyle={{ padding: 16, gap: 12 }}
-          ListEmptyComponent={<Text style={styles.vazio}>Nenhum pedido aqui.</Text>}
+          ListEmptyComponent={<Text style={styles.vazio}>Nenhuma disciplina fechada.</Text>}
           renderItem={({ item }) => (
-            <TouchableOpacity style={styles.card} onPress={() => abrirPedido(item.id)}>
+             <TouchableOpacity style={styles.vazio} onPress={() => abrirPedido(item.id)}>
               <Text style={styles.nome}>{item.aluno}</Text>
               <Text style={styles.sub}>
                 {item.disciplina} • {item.turma}
@@ -208,6 +249,13 @@ export default function CoordenadorConselhosScreen() {
               </Text>
               <Text style={styles.sub}>Motivo: {MOTIVO[detalhe.motivo]}</Text>
 
+              <View style={styles.caixaJustificativa}>
+                <Text style={styles.rotuloJustificativa}>Justificativa do aluno</Text>
+                <Text style={styles.textoJustificativa}>
+                  {detalhe.justificativa?.trim() || "Nenhuma justificativa informada."}
+                </Text>
+              </View>
+
               <Text style={styles.secao}>Votos dos professores</Text>
 
               {detalhe.professores.map((p) => (
@@ -221,7 +269,7 @@ export default function CoordenadorConselhosScreen() {
                         style={[
                           styles.botaoVoto,
                           votos[p.id] === v &&
-                            (v === 'SIM' ? styles.votoSim : styles.votoNao),
+                          (v === 'SIM' ? styles.votoSim : styles.votoNao),
                         ]}
                         onPress={() => setVotos({ ...votos, [p.id]: v })}
                       >
@@ -322,4 +370,58 @@ const styles = StyleSheet.create({
   },
   textoReabrirCard: { color: '#D9534F', fontWeight: 'bold' },
   fechar: { textAlign: 'center', color: '#6B7280', marginTop: 8, fontWeight: 'bold' },
+  periodoCard: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    elevation: 2,
+  },
+  periodoTitulo: {
+    color: "#1F2937",
+    fontWeight: "bold",
+    fontSize: 14,
+  },
+  periodoStatus: {
+    marginTop: 4,
+    fontWeight: "bold",
+  },
+  periodoAberto: {
+    color: "#238636",
+  },
+  periodoEncerrado: {
+    color: "#D9534F",
+  },
+  botaoPeriodo: {
+    backgroundColor: colors.primary,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  botaoEncerrarPeriodo: {
+    backgroundColor: "#D9534F",
+  },
+  textoBotaoPeriodo: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  caixaJustificativa: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 8,
+  },
+  rotuloJustificativa: {
+    color: "#1F2937",
+    fontWeight: "bold",
+    marginBottom: 6,
+  },
+  textoJustificativa: {
+    color: "#4B5563",
+    lineHeight: 20,
+  },
 });

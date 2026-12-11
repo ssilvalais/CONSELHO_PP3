@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, Alert, } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, Alert, Modal, TextInput } from "react-native"; import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../../theme/colors";
@@ -15,12 +14,17 @@ function corDaMedia(media) {
 export default function AlunoHomeScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { auth, sair } = useAuth();
+  const { auth } = useAuth();
 
   const [aluno, setAluno] = useState(auth?.usuario || null);
   const [disciplinas, setDisciplinas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+
+  const [modalConselhoVisivel, setModalConselhoVisivel] = useState(false);
+  const [disciplinaSelecionada, setDisciplinaSelecionada] = useState(null);
+  const [justificativa, setJustificativa] = useState("");
+  const [enviandoSolicitacao, setEnviandoSolicitacao] = useState(false);
 
   const carregarDisciplinas = useCallback(async () => {
     try {
@@ -66,40 +70,56 @@ export default function AlunoHomeScreen() {
     }, [carregarDisciplinas]),
   );
 
-  function confirmarSolicitacao(disciplina) {
-    Alert.alert(
-      "Solicitar conselho de classe?",
-      `O pedido de ${disciplina.disciplina} será enviado à coordenação.`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Solicitar", onPress: () => enviarSolicitacao(disciplina) },
-      ],
-    );
+  function abrirSolicitacao(disciplina) {
+    setDisciplinaSelecionada(disciplina);
+    setJustificativa("");
+    setModalConselhoVisivel(true);
   }
 
-  async function enviarSolicitacao(disciplina) {
+  async function enviarSolicitacao() {
+    const textoJustificativa = justificativa.trim();
+
+    if (textoJustificativa.length < 10 || textoJustificativa.length > 500) {
+      Alert.alert(
+        "Justificativa inválida",
+        "Escreva uma justificativa entre 10 e 500 caracteres.",
+      );
+      return;
+    }
+
+    if (!disciplinaSelecionada) return;
+
     try {
+      setEnviandoSolicitacao(true);
+
       const resposta = await fetch(
-        `${API_URL}/alunos/minhas-disciplinas/${disciplina.disciplina_id}/solicitar-conselho`,
+        `${API_URL}/alunos/minhas-disciplinas/${disciplinaSelecionada.disciplina_id}/solicitar-conselho`,
         {
           method: "POST",
           headers: {
             Authorization: `Bearer ${auth?.token}`,
             "Content-Type": "application/json",
           },
+          body: JSON.stringify({ justificativa: textoJustificativa }),
         },
       );
 
-      const dados = await resposta.json();
+      const texto = await resposta.text();
+      const dados = texto ? JSON.parse(texto) : {};
 
       if (!resposta.ok) {
-        throw new Error(dados.erro || "Não foi possível solicitar.");
+        throw new Error(dados.erro || "Não foi possível solicitar o conselho.");
       }
 
-      Alert.alert("Pronto", "Conselho de classe solicitado.");
-      carregarDisciplinas();
+      setModalConselhoVisivel(false);
+      setDisciplinaSelecionada(null);
+      setJustificativa("");
+      Alert.alert("Pronto", "Seu pedido de conselho foi enviado à coordenação.");
+      await carregarDisciplinas();
     } catch (e) {
       Alert.alert("Não foi possível solicitar", e.message);
+    } finally {
+      setEnviandoSolicitacao(false);
     }
   }
 
@@ -213,12 +233,14 @@ export default function AlunoHomeScreen() {
           </View>
         ) : null}
 
-        {reprovado ? (
+        {reprovado || item.conselho_status ? (
           <View style={styles.avisoReprovado}>
-            <View style={styles.textoReprovadoBox}>
-              <Ionicons name="alert-circle" size={17} color="#D9534F" />
-              <Text style={styles.textoAviso}>{motivoTexto}</Text>
-            </View>
+            {reprovado ? (
+              <View style={styles.textoReprovadoBox}>
+                <Ionicons name="alert-circle" size={17} color="#D9534F" />
+                <Text style={styles.textoAviso}>{motivoTexto}</Text>
+              </View>
+            ) : null}
 
             {item.conselho_status ? (
               <View style={{ gap: 8 }}>
@@ -237,19 +259,31 @@ export default function AlunoHomeScreen() {
                     onPress={() => confirmarCancelamento(item)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.textoBotaoCancelarConselho}>Cancelar pedido</Text>
+                    <Text style={styles.textoBotaoCancelarConselho}>
+                      Cancelar pedido
+                    </Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
-            ) : (
+            ) : item.pode_solicitar_conselho ? (
               <TouchableOpacity
                 style={styles.botaoConselho}
-                onPress={() => confirmarSolicitacao(item)}
+                onPress={() => abrirSolicitacao(item)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.textoBotaoConselho}>Solicitar conselho</Text>
+                <Text style={styles.textoBotaoConselho}>
+                  Solicitar conselho
+                </Text>
               </TouchableOpacity>
-            )}
+            ) : reprovado ? (
+              <Text style={styles.textoBloqueioConselho}>
+                {!item.periodo_conselho_aberto
+                  ? "O período de solicitação de conselho está encerrado."
+                  : !item.notas_quatro_bimestres_completas
+                    ? "A solicitação estará disponível quando houver avaliações nos quatro bimestres e todas as suas notas forem lançadas."
+                    : "Você não atende aos critérios para solicitar conselho."}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -323,17 +357,64 @@ export default function AlunoHomeScreen() {
             </Text>
           </View>
         }
-        ListFooterComponent={
-          <TouchableOpacity
-            style={styles.botaoSair}
-            onPress={sair}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="log-out-outline" size={19} color="#D9534F" />
-            <Text style={styles.textoSair}>Sair da conta</Text>
-          </TouchableOpacity>
-        }
       />
+      <Modal
+        visible={modalConselhoVisivel}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModalConselhoVisivel(false)}
+      >
+        <View style={styles.fundoModal}>
+          <View style={styles.modalConselho}>
+            <Text style={styles.tituloModalConselho}>
+              Solicitar conselho
+            </Text>
+
+            <Text style={styles.textoModalConselho}>
+              {disciplinaSelecionada?.disciplina}
+            </Text>
+
+            <Text style={styles.rotuloJustificativa}>
+              Explique o motivo do pedido
+            </Text>
+
+            <TextInput
+              style={styles.campoJustificativa}
+              value={justificativa}
+              onChangeText={setJustificativa}
+              placeholder="Escreva sua justificativa..."
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+            />
+
+            <Text style={styles.contadorJustificativa}>
+              {justificativa.trim().length}/500 caracteres (mínimo 10)
+            </Text>
+
+            <TouchableOpacity
+              style={[
+                styles.botaoEnviarConselho,
+                enviandoSolicitacao && styles.botaoDesativado,
+              ]}
+              onPress={enviarSolicitacao}
+              disabled={enviandoSolicitacao}
+            >
+              <Text style={styles.textoBotaoEnviarConselho}>
+                {enviandoSolicitacao ? "Enviando..." : "Enviar pedido"}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.botaoFecharModal}
+              onPress={() => setModalConselhoVisivel(false)}
+              disabled={enviandoSolicitacao}
+            >
+              <Text style={styles.textoBotaoFecharModal}>Voltar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -484,18 +565,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 12,
   },
-  botaoSair: {
-    flexDirection: "row",
-    alignSelf: "center",
-    alignItems: "center",
-    gap: 7,
-    paddingVertical: 14,
-    marginTop: 4,
-  },
-  textoSair: {
-    color: "#D9534F",
-    fontWeight: "bold",
-  },
   avisoReprovado: {
     backgroundColor: "#FDEDED",
     borderRadius: 8,
@@ -524,7 +593,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     fontSize: 13,
   },
-    botaoCancelarConselho: {
+  botaoCancelarConselho: {
     borderWidth: 1,
     borderColor: "#D9534F",
     borderRadius: 8,
@@ -535,5 +604,74 @@ const styles = StyleSheet.create({
     color: "#D9534F",
     fontWeight: "bold",
     fontSize: 13,
+  },
+    textoBloqueioConselho: {
+    color: "#7A271A",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  fundoModal: {
+    flex: 1,
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    padding: 20,
+  },
+  modalConselho: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 20,
+  },
+  tituloModalConselho: {
+    color: colors.primary,
+    fontSize: 20,
+    fontWeight: "bold",
+  },
+  textoModalConselho: {
+    color: colors.text,
+    fontSize: 15,
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  rotuloJustificativa: {
+    color: colors.text,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  campoJustificativa: {
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 10,
+    padding: 12,
+    color: colors.text,
+  },
+  contadorJustificativa: {
+    color: colors.textMuted,
+    fontSize: 12,
+    textAlign: "right",
+    marginTop: 6,
+  },
+  botaoEnviarConselho: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    padding: 13,
+    alignItems: "center",
+    marginTop: 16,
+  },
+  textoBotaoEnviarConselho: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  botaoDesativado: {
+    opacity: 0.6,
+  },
+  botaoFecharModal: {
+    padding: 12,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  textoBotaoFecharModal: {
+    color: colors.textMuted,
+    fontWeight: "600",
   },
 });

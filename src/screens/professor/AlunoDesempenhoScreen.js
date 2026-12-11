@@ -1,11 +1,7 @@
 import React, { useCallback, useState } from "react";
 import {View,Text,ScrollView,TouchableOpacity,StyleSheet,ActivityIndicator,} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  useFocusEffect,
-  useNavigation,
-  useRoute,
-} from "@react-navigation/native";
+import {useFocusEffect,useNavigation,useRoute,} from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../../theme/colors";
 import { API_URL } from "../../config/api";
